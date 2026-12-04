@@ -130,6 +130,17 @@ currently written into the INS unit. It appears only after the first Save.
 Every tracker has a stable opaque URL. Direct access requires authentication and
 server-side account ownership; knowing an ID never grants access.
 
+### Next fix
+
+At most one row is marked as the next fix: the eligible fix that the next Save applies to.
+None is marked when no fix can be saved. The mark combines a written label
+("Next") with a visual treatment, never colour alone. It changes no tracker
+state or rule and uses the same eligibility fact as Save.
+
+A control in the tracker header scrolls that fix into view and moves focus to
+the row. It is hidden when no fix is next and issues no tracker command. A
+sticky current-fix bar was considered and is outside this change.
+
 ## Interaction behavior
 
 - Keypad-ready coordinates are read-only.

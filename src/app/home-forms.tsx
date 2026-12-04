@@ -45,23 +45,36 @@ export function SignInForm() {
 }
 
 export function PilotIdForm({ pilotId }: { pilotId: string | null }) {
-  const [state, action, pending] = useActionState(savePilotIdAction, initialSaveState);
+  const [editing, setEditing] = useState(false);
+  const [state, action, pending] = useActionState(async (previous: SavePilotIdState, formData: FormData) => {
+    const result = await savePilotIdAction(previous, formData);
+    if (result.status === "saved") setEditing(false);
+    return result;
+  }, initialSaveState);
   return (
-    <form action={action} className="w-full space-y-4 rounded-xl border border-line bg-panel p-6">
-      <h2 className="text-xl font-semibold">{pilotId === null ? "Set up your SimBrief Pilot ID" : "SimBrief Pilot ID"}</h2>
-      <p className="text-sm text-copy">Enter 1–16 digits. Saving does not contact SimBrief.</p>
-      <label htmlFor="pilot-id" className="block text-sm font-medium text-soft">Pilot ID</label>
-      <input id="pilot-id" name="pilotId" type="text" inputMode="numeric" pattern="[0-9]{1,16}"
-        minLength={1} maxLength={16} required defaultValue={pilotId ?? ""} autoComplete="off"
-        aria-invalid={state.status === "error"} aria-describedby={state.status === "error" ? "pilot-id-error" : undefined}
-        className="min-h-11 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-ink" />
-      <button type="submit" disabled={pending}
-        className="button-primary min-h-11 rounded-md px-4 py-2 font-semibold disabled:opacity-50">
-        {pending ? "Saving…" : "Save Pilot ID"}
-      </button>
+    <section className="pilot-id-panel" aria-label="SimBrief Pilot ID">
+      {pilotId !== null && !editing ? (
+        <div className="pilot-id-summary">
+          <p className="pilot-id-summary-text">Pilot ID <strong>{pilotId}</strong></p>
+          <button type="button" className="button-secondary" onClick={() => setEditing(true)}>Change</button>
+        </div>
+      ) : (
+        <form action={action} className="space-y-4">
+          <h2 className="text-xl font-semibold">{pilotId === null ? "Set up your SimBrief Pilot ID" : "SimBrief Pilot ID"}</h2>
+          <p className="text-sm text-copy">Enter 1–16 digits. Saving does not contact SimBrief.</p>
+          <label htmlFor="pilot-id" className="block text-sm font-medium text-soft">Pilot ID</label>
+          <input id="pilot-id" name="pilotId" type="text" inputMode="numeric" pattern="[0-9]{1,16}"
+            minLength={1} maxLength={16} required defaultValue={pilotId ?? ""} autoComplete="off"
+            aria-invalid={state.status === "error"} aria-describedby={state.status === "error" ? "pilot-id-error" : undefined}
+            className="min-h-11 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-ink" />
+          <button type="submit" disabled={pending} className="button-primary">
+            {pending ? "Saving…" : "Save Pilot ID"}
+          </button>
+        </form>
+      )}
       {state.status !== "idle" && <p id={state.status === "error" ? "pilot-id-error" : undefined} role={state.status === "error" ? "alert" : "status"}
         className={state.status === "error" ? "text-sm text-danger" : "text-sm text-success"}>{state.message}</p>}
-    </form>
+    </section>
   );
 }
 
@@ -92,7 +105,7 @@ export function LoadOfpControlView({ ready, pending, result, onLoad, onRetry }: 
   onRetry: () => void;
 }) {
   return (
-    <section className="w-full space-y-4 rounded-xl border border-line bg-panel p-6" aria-label="Load latest OFP">
+    <section className="home-load-panel space-y-3" aria-label="Load latest OFP">
       <h2 className="text-xl font-semibold">Load latest OFP</h2>
       {!ready && <p className="text-sm text-copy">Save your SimBrief Pilot ID to enable loading.</p>}
       <button type="button" disabled={!ready || pending} onClick={onLoad}

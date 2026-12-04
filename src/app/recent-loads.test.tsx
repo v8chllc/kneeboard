@@ -52,5 +52,8 @@ describe("recent loads home states", () => {
     expect(markup).toContain("Loaded 20 OCT 2026 1000Z");
     expect(markup).toContain("Loaded 20 OCT 2026 1001Z");
     expect(markup).toContain("OFP generated 20 OCT 2026 0900Z");
+    const entries = markup.match(/<a [\s\S]*?<\/a>/g) ?? [];
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) expect(entry.indexOf("Loaded ")).toBeLessThan(entry.indexOf("OFP generated "));
   });
 });

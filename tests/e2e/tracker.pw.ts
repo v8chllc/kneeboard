@@ -24,6 +24,15 @@ async function actionColors(control: Locator) {
   });
 }
 
+async function expectVisibleFocus(control: Locator) {
+  const outline = await control.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+  });
+  expect(outline.style).not.toBe("none");
+  expect(outline.width).toBeGreaterThan(0);
+}
+
 async function expectAviationType(page: Page) {
   expect(await page.locator("body").evaluate((element) => getComputedStyle(element).fontFamily)).not.toMatch(/Arial/i);
   for (const selector of [".tracker-keypad", ".tracker-lido", ".tracker-distance", ".tracker-slot", ".tracker-times dd"]) {
@@ -52,7 +61,12 @@ async function renderedLines(element: Locator) {
 async function expectAlignedColumns(page: Page) {
   for (const selector of [".tracker-slot", ".tracker-coordinates > :first-child", ".tracker-distance"]) {
     const positions = await page.locator(`li.tracker-row ${selector}`).evaluateAll((elements) =>
-      elements.map((element) => element.getBoundingClientRect().left));
+      elements.map((element) => {
+        if (element.matches(".tracker-slot")) return element.getBoundingClientRect().left;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects()[0].left;
+      }));
     expect(positions.length, `AC-1 ${selector} rows measured`).toBeGreaterThan(1);
     expect.soft(Math.max(...positions) - Math.min(...positions), `AC-1 ${selector} left edges`).toBeLessThanOrEqual(1);
   }
@@ -77,18 +91,33 @@ async function expectTrackerLayout(page: Page, viewport: typeof viewports[number
   }
 }
 
-async function expectHomeLayout(page: Page, viewport: typeof viewports[number], trackerFrame: { x: number; width: number }) {
+async function expectHomeLayout(page: Page, viewport: typeof viewports[number], trackerFrame: { x: number; width: number }, trackerId: string) {
   const frame = await page.locator("main > div").boundingBox();
   if (viewport.width >= 768) {
     expect.soft(Math.abs(frame!.x - trackerFrame.x), "AC-3 content left edge").toBeLessThanOrEqual(1);
     expect.soft(Math.abs(frame!.x + frame!.width - trackerFrame.x - trackerFrame.width), "AC-3 content right edge").toBeLessThanOrEqual(1);
-    for (const entry of await page.getByRole("region", { name: "Recent OFP loads" }).getByRole("link").all()) {
+    const links = page.getByRole("region", { name: "Recent OFP loads" }).getByRole("link");
+    await expect(page.locator(`a[href="/trackers/${trackerId}"]`)).toBeVisible();
+    await expect(links.first()).toBeVisible();
+    for (const entry of await links.all()) {
       expect.soft(await renderedLines(entry), "AC-7 recent load lines").toBeLessThanOrEqual(2);
     }
+    const entry = page.locator(`a[href="/trackers/${trackerId}"]`);
+    await page.keyboard.press("Tab");
+    await entry.focus();
+    await expectVisibleFocus(entry);
+    const summary = entry.locator(".recent-load-summary");
+    const original = await summary.textContent();
+    const longSummary = `${"A".repeat(65)} · KLAX → KJFK`;
+    await summary.evaluate((element, text) => { element.textContent = text; }, longSummary);
+    await expect(entry).toHaveAccessibleName(new RegExp(longSummary));
+    expect(await renderedLines(entry), "AC-7 long flight identifier").toBeLessThanOrEqual(2);
+    await summary.evaluate((element, text) => { element.textContent = text; }, original);
   }
   if (viewport.width <= 768) expect.soft(await renderedLines(page.locator("h1")), "AC-9 home heading lines").toBeLessThanOrEqual(2);
   await expect(page.getByRole("textbox", { name: "Pilot ID" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Change", exact: true })).toBeVisible();
+  await expect(page.locator(".pilot-id-summary-text strong")).toHaveText(PILOT_ID);
   expect(await renderedLines(page.locator(".pilot-id-summary-text")), "AC-6 summary lines").toBe(1);
   const load = page.getByRole("button", { name: "Load latest OFP", exact: true });
   const primary = await actionColors(load);
@@ -102,8 +131,15 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
   }
-  await page.getByRole("button", { name: "Change", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Pilot ID" })).toBeVisible();
+  const change = page.getByRole("button", { name: "Change", exact: true });
+  await change.focus();
+  await expectVisibleFocus(change);
+  await page.keyboard.press("Enter");
+  const pilotInput = page.getByRole("textbox", { name: "Pilot ID" });
+  await expect(pilotInput).toBeFocused();
+  await expectVisibleFocus(pilotInput);
+  await page.getByRole("button", { name: "Save Pilot ID" }).click();
+  await expect(change).toBeFocused();
   await page.reload();
 }
 
@@ -310,7 +346,7 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
       await expectTextContrast(page, [
         { text: ".tracker-eyebrow", surface: "body" },
         { text: ".tracker-row-detail", surface: "body" },
-        { text: ".tracker-shell button", surface: ".tracker-shell button" },
+        { text: ".tracker-shell button[aria-pressed]", surface: ".tracker-shell button[aria-pressed]" },
       ]);
       await testInfo.attach(`tracker-${viewport.label}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
       const shell = await page.locator(".tracker-shell").evaluate((element) => {
@@ -321,7 +357,7 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
         return { x: box.x + left, width: box.width - left - right };
       });
       await page.goto("/");
-      await expectHomeLayout(page, viewport, shell);
+      await expectHomeLayout(page, viewport, shell, trackerId);
       await expectUsableViewport(page, viewport.width);
       await expect(page.getByRole("region", { name: "Recent OFP loads" })).toBeVisible();
       await expectTextContrast(page, [
@@ -477,17 +513,20 @@ test("Save, single Pass, confirmed cascade and Skip persist after reload", async
         await stalePage.close();
       }
     }
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("button", { name: "SID included" })).toBeDisabled();
     await expect(page.locator('li.tracker-row[data-window="true"]')).toHaveCount(3);
     await page.locator('li.tracker-row[data-state="saved"]').first().getByRole("button", { name: "Pass" }).click();
     await expect(page.locator('li.tracker-row[data-state="passed"]')).toHaveCount(1);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(page.viewportSize()).toEqual({ width: 390, height: 844 });
     const invokingPass = page.locator('li.tracker-row[data-state="saved"]').last().getByRole("button", { name: "Pass" });
     await invokingPass.focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Pass these waypoints?" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expectVisibleFocus(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toHaveAttribute("aria-describedby", "cascade-description");
     const beforeCascade = await trackerRow(pool, trackerId, email);
     const savedIndexes = beforeCascade.snapshot.waypoints.filter((fix) => fix.state === "saved").map((fix) => fix.routeIndex);
@@ -502,6 +541,7 @@ test("Save, single Pass, confirmed cascade and Skip persist after reload", async
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(invokingPass).toBeFocused();
+    await expectVisibleFocus(invokingPass);
     expect(await page.locator(".tracker-route-list ol").innerText()).toBe(displayBeforeCancel);
     expect((await trackerRow(pool, trackerId, email)).version).toBe(versionBeforeCancel);
     expect((await trackerRow(pool, trackerId, email)).snapshot.waypoints.filter((point) => point.state === "passed")).toHaveLength(1);

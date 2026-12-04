@@ -30,12 +30,21 @@ async function expectVisibleFocus(control: Locator) {
     const color = style.outlineColor;
     let parent = element.parentElement;
     while (parent && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
-    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), color, background: parent ? getComputedStyle(parent).backgroundColor : "" };
+    const background = parent ? getComputedStyle(parent).backgroundColor : "";
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = background;
+    context.fillRect(0, 0, 1, 1);
+    const before = Array.from(context.getImageData(0, 0, 1, 1).data);
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const after = Array.from(context.getImageData(0, 0, 1, 1).data);
+    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), before, after };
   });
   expect(outline.style).not.toBe("none");
   expect(outline.width).toBeGreaterThan(0);
-  expect(outline.color).not.toBe("rgba(0, 0, 0, 0)");
-  expect(outline.color).not.toBe(outline.background);
+  expect(outline.after).not.toEqual(outline.before);
 }
 
 async function expectAviationType(page: Page) {
@@ -97,6 +106,21 @@ async function expectTrackerLayout(page: Page, viewport: typeof viewports[number
 }
 
 async function expectHomeLayout(page: Page, viewport: typeof viewports[number], trackerFrame: { x: number; width: number }, trackerId: string) {
+  const load = page.getByRole("button", { name: "Load latest OFP", exact: true });
+  if (viewport.width === 390) {
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const box = await load.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  }
+  const wideEntry = page.locator(`a[href="/trackers/${trackerId}"]`);
+  const wideRoute = wideEntry.locator(".recent-load-route");
+  const originalRoute = await wideRoute.textContent();
+  const longRoute = ` · ${"A".repeat(65)} → KJFK`;
+  await wideRoute.evaluate((element, text) => { element.textContent = text; }, longRoute);
+  await expect(wideEntry).toHaveAccessibleName(new RegExp(`${"A".repeat(65)} → KJFK`));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  await wideRoute.evaluate((element, text) => { element.textContent = text; }, originalRoute);
   const frame = await page.locator("main > div").boundingBox();
   if (viewport.width >= 768) {
     expect.soft(Math.abs(frame!.x - trackerFrame.x), "AC-3 content left edge").toBeLessThanOrEqual(1);
@@ -131,10 +155,9 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
   await expect(page.getByRole("button", { name: "Change", exact: true })).toBeVisible();
   await expect(page.locator(".pilot-id-summary-text strong")).toHaveText(PILOT_ID);
   expect(await renderedLines(page.locator(".pilot-id-summary-text")), "AC-6 summary lines").toBe(1);
-  const load = page.getByRole("button", { name: "Load latest OFP", exact: true });
   await load.focus();
   await expectVisibleFocus(load);
-  await load.evaluate((element) => { (element as HTMLElement).style.outlineColor = "transparent"; });
+  await load.evaluate((element) => { (element as HTMLElement).style.outlineColor = "rgba(252, 211, 77, 0)"; });
   await expect(expectVisibleFocus(load)).rejects.toThrow();
   await load.evaluate((element) => { (element as HTMLElement).style.removeProperty("outline-color"); });
   const primary = await actionColors(load);
@@ -143,11 +166,6 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
     if (JSON.stringify(await actionColors(button)) === JSON.stringify(primary)) matching.push(await button.innerText());
   }
   expect(matching, "AC-5 sole home primary action").toEqual(["Load latest OFP"]);
-  if (viewport.width === 390) {
-    const box = await load.boundingBox();
-    expect(box!.y).toBeGreaterThanOrEqual(0);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
-  }
   const change = page.getByRole("button", { name: "Change", exact: true });
   await change.focus();
   await expectVisibleFocus(change);

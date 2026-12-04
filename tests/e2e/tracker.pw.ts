@@ -143,11 +143,14 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
     await expect(entry).toHaveAccessibleName(new RegExp(`${longFlight}.*KLAX → KJFK`));
     expect(await renderedLines(entry), "AC-7 long flight identifier").toBeLessThanOrEqual(2);
     const routeVisible = await route.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const textBox = text.getBoundingClientRect();
       const routeBox = element.getBoundingClientRect();
       const entryBox = element.closest("a")!.getBoundingClientRect();
-      return routeBox.left >= entryBox.left && routeBox.right <= entryBox.right;
+      return textBox.right <= routeBox.right + 0.5 && routeBox.left >= entryBox.left && routeBox.right <= entryBox.right;
     });
-    expect(routeVisible).toBe(true);
+    expect(routeVisible, "airports visible beside a long flight identifier").toBe(true);
     await flight.evaluate((element, text) => { element.textContent = text; }, original);
   }
   if (viewport.width <= 768) expect.soft(await renderedLines(page.locator("h1")), "AC-9 home heading lines").toBeLessThanOrEqual(2);

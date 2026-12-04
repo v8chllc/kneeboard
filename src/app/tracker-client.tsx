@@ -164,7 +164,7 @@ export function TrackerClient({ trackerId, initial }: { trackerId: string; initi
 
     <section className="tracker-controls" aria-label="Procedure inclusion">
       <h2>Procedure fixes</h2>
-      <p>Include procedures before the first Save.</p>
+      <p>Included by default. Change before the first Save.</p>
       <div className="tracker-control-buttons">
         {(["sid", "star"] as const).map((kind) => <button key={kind} type="button"
           disabled={controlsBusy || view.procedureControlsLocked} aria-pressed={snapshot.procedureInclusion[kind]}

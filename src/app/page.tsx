@@ -14,9 +14,9 @@ export default async function Home() {
   const pilotId = accountId === null ? null : await getAccountSettings().readPilotId(requestHeaders);
   const recentLoads = accountId === null ? null : await getRecentLoadsForAccount(accountId);
   return (
-    <main className="min-h-screen bg-zinc-950 px-4 py-10 text-zinc-50 sm:px-8 sm:py-16">
+    <main className="min-h-screen bg-canvas px-4 py-10 text-ink sm:px-8 sm:py-16">
       <div className="mx-auto w-full max-w-5xl min-w-0">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-amber-300">
+        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-accent">
           Kneeboard
         </p>
         <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-6xl">
@@ -24,14 +24,14 @@ export default async function Home() {
         </h1>
         {accountId === null ? (
           <>
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-zinc-300">
+            <p className="mt-6 max-w-2xl text-lg leading-8 text-copy">
               Sign in to configure your SimBrief Pilot ID for this account.
             </p>
             <SignInForm />
           </>
         ) : (
           <>
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-zinc-300">
+            <p className="mt-6 max-w-2xl text-lg leading-8 text-copy">
               {pilotId === null ? "Set up your Pilot ID to prepare for OFP loading." : "Your Pilot ID is saved for this account."}
             </p>
             <div className="mt-8 grid min-w-0 gap-6 md:grid-cols-2 md:items-start">
@@ -44,12 +44,12 @@ export default async function Home() {
         )}
         <aside
           aria-label="Simulation-only warning"
-          className="mt-10 border-l-4 border-amber-300 bg-amber-300/10 px-5 py-4"
+          className="mt-10 border-l-4 border-accent bg-accent/10 px-5 py-4"
         >
-          <p className="font-semibold text-amber-200">
+          <p className="font-semibold text-warning-copy">
             For home flight simulation only.
           </p>
-          <p className="mt-1 text-zinc-200">
+          <p className="mt-1 text-soft">
             Kneeboard is not approved for real-world navigation or flight
             operations.
           </p>

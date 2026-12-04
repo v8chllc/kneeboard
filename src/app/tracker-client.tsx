@@ -47,9 +47,9 @@ function TrackerRow({ row, busy, onSave, onPass, onSkip }: {
         <span className="tracker-distance">DIS {row.point.dis ?? "—"} · RDIS {row.point.rdis} NM</span>
       </div>
       {(row.canSave || row.canPass || row.canSkip) && <div className="tracker-row-actions">
-        {row.canSave && <button type="button" disabled={busy} onClick={() => onSave(row.routeIndex)}>Save</button>}
-        {row.canPass && <button type="button" disabled={busy} onClick={(event) => onPass(row.routeIndex, event.currentTarget)}>Pass</button>}
-        {row.canSkip && <button type="button" disabled={busy} onClick={() => onSkip(row.routeIndex)}>Skip</button>}
+        {row.canSave && <button className="button-primary" type="button" disabled={busy} onClick={() => onSave(row.routeIndex)}>Save</button>}
+        {row.canPass && <button className="button-secondary" type="button" disabled={busy} onClick={(event) => onPass(row.routeIndex, event.currentTarget)}>Pass</button>}
+        {row.canSkip && <button className="button-secondary" type="button" disabled={busy} onClick={() => onSkip(row.routeIndex)}>Skip</button>}
       </div>}
       {row.railStart && <span className="tracker-rail-cap tracker-rail-cap-start" aria-hidden="true" />}
       {row.railEnd && <span className="tracker-rail-cap tracker-rail-cap-end" aria-hidden="true" />}

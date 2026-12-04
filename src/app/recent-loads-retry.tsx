@@ -9,7 +9,7 @@ export function RecentLoadsRetry() {
 
   return <button type="button" disabled={pending}
     onClick={() => startTransition(() => router.refresh())}
-    className="min-h-11 rounded-md border border-zinc-500 px-4 py-2 font-medium hover:bg-zinc-800 disabled:opacity-50">
+    className="button-secondary min-h-11 rounded-md border border-line-strong px-4 py-2 font-medium hover:bg-surface disabled:opacity-50">
     {pending ? "Retrying…" : "Retry recent loads"}
   </button>;
 }

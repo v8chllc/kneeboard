@@ -19,7 +19,7 @@ export function RecentLoads({ result }: { result: RecentLoadsResult }) {
         {result.loads.map((load) => <li key={load.trackerId}>
           <a href={`/trackers/${encodeURIComponent(load.trackerId)}`}
             className="recent-load-entry border border-line-strong hover:border-accent">
-            <span className="recent-load-summary font-semibold">{load.flightNumber} · {load.originIcaoCode} → {load.destinationIcaoCode}</span>
+            <span className="recent-load-summary font-semibold"><span className="recent-load-flight">{load.flightNumber}</span><span className="recent-load-route"> · {load.originIcaoCode} → {load.destinationIcaoCode}</span></span>
             <span className="recent-load-times text-copy">
               <span>Loaded {formatUtcAviation(load.loadedAtUtc)}</span>{" · "}
               <span>OFP generated {formatUtcAviation(load.generatedAtUtc)}</span>

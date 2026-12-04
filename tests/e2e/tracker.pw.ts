@@ -33,12 +33,86 @@ async function expectAviationType(page: Page) {
   }
 }
 
+async function renderedLines(element: Locator) {
+  return element.evaluate((root) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const tops: number[] = [];
+    while (walker.nextNode()) {
+      if (!walker.currentNode.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && !tops.some((top) => Math.abs(top - rect.top) < 2)) tops.push(rect.top);
+      }
+    }
+    return tops.length;
+  });
+}
+
+async function expectAlignedColumns(page: Page) {
+  for (const selector of [".tracker-slot", ".tracker-coordinates > :first-child", ".tracker-distance"]) {
+    const positions = await page.locator(`li.tracker-row ${selector}`).evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().left));
+    expect(positions.length, `AC-1 ${selector} rows measured`).toBeGreaterThan(1);
+    expect.soft(Math.max(...positions) - Math.min(...positions), `AC-1 ${selector} left edges`).toBeLessThanOrEqual(1);
+  }
+}
+
+async function expectTrackerLayout(page: Page, viewport: typeof viewports[number]) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  if (viewport.width >= 768) await expectAlignedColumns(page);
+  if (viewport.width === 390) {
+    expect.soft((await page.locator(".tracker-route-list h2").boundingBox())!.y, "AC-8 fresh route heading").toBeLessThanOrEqual(380);
+    const rows = page.locator('li.tracker-row[data-state="pending"], li.tracker-row[data-state="queued"]');
+    expect(await rows.count()).toBeGreaterThan(0);
+    for (const row of await rows.all()) {
+      const height = await row.evaluate((element) => {
+        const rule = element.querySelector(".tracker-page-rule");
+        const style = rule && getComputedStyle(rule);
+        const ruleHeight = rule && style ? rule.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom) : 0;
+        return element.getBoundingClientRect().height - ruleHeight;
+      });
+      expect.soft(height, "AC-13 pending/queued phone row").toBeLessThanOrEqual(96);
+    }
+  }
+}
+
+async function expectHomeLayout(page: Page, viewport: typeof viewports[number], trackerFrame: { x: number; width: number }) {
+  const frame = await page.locator("main > div").boundingBox();
+  if (viewport.width >= 768) {
+    expect.soft(Math.abs(frame!.x - trackerFrame.x), "AC-3 content left edge").toBeLessThanOrEqual(1);
+    expect.soft(Math.abs(frame!.x + frame!.width - trackerFrame.x - trackerFrame.width), "AC-3 content right edge").toBeLessThanOrEqual(1);
+    for (const entry of await page.getByRole("region", { name: "Recent OFP loads" }).getByRole("link").all()) {
+      expect.soft(await renderedLines(entry), "AC-7 recent load lines").toBeLessThanOrEqual(2);
+    }
+  }
+  if (viewport.width <= 768) expect.soft(await renderedLines(page.locator("h1")), "AC-9 home heading lines").toBeLessThanOrEqual(2);
+  await expect(page.getByRole("textbox", { name: "Pilot ID" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change", exact: true })).toBeVisible();
+  expect(await renderedLines(page.locator(".pilot-id-summary-text")), "AC-6 summary lines").toBe(1);
+  const load = page.getByRole("button", { name: "Load latest OFP", exact: true });
+  const primary = await actionColors(load);
+  const matching: string[] = [];
+  for (const button of await page.getByRole("button").all()) {
+    if (JSON.stringify(await actionColors(button)) === JSON.stringify(primary)) matching.push(await button.innerText());
+  }
+  expect(matching, "AC-5 sole home primary action").toEqual(["Load latest OFP"]);
+  if (viewport.width === 390) {
+    const box = await load.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  }
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Pilot ID" })).toBeVisible();
+  await page.reload();
+}
+
 async function expectUsableViewport(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   for (const control of await page.locator("a:visible, button:visible, input:visible").all()) {
     const box = await control.boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(24);
-    expect(box?.height).toBeGreaterThanOrEqual(24);
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
     expect(box?.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
   }
@@ -177,6 +251,7 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await expectUsableViewport(page, viewport.width);
+      await expectTrackerLayout(page, viewport);
       await expectAviationType(page);
       const save = page.getByRole("button", { name: "Save", exact: true });
       expect(await actionColors(save)).toEqual(primaryColors);
@@ -197,7 +272,15 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
         { text: ".tracker-shell button", surface: ".tracker-shell button" },
       ]);
       await testInfo.attach(`tracker-${viewport.label}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+      const shell = await page.locator(".tracker-shell").evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const left = parseFloat(style.paddingLeft);
+        const right = parseFloat(style.paddingRight);
+        return { x: box.x + left, width: box.width - left - right };
+      });
       await page.goto("/");
+      await expectHomeLayout(page, viewport, shell);
       await expectUsableViewport(page, viewport.width);
       await expect(page.getByRole("region", { name: "Recent OFP loads" })).toBeVisible();
       await expectTextContrast(page, [
@@ -256,6 +339,7 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
     await expect(recent.getByRole("link")).toHaveCount(2);
     // A fixture with two distinct fixes named REPEAT exercises route identity
     // and layout without shortening the navlog or changing tracker rules.
+    await page.getByRole("button", { name: "Change", exact: true }).click();
     await page.getByRole("textbox", { name: "Pilot ID" }).fill("100004");
     await page.getByRole("button", { name: "Save Pilot ID" }).click();
     await expect(page.getByRole("status")).toHaveText("Pilot ID saved.");
@@ -336,6 +420,10 @@ test("Save, single Pass, confirmed cascade and Skip persist after reload", async
       await expect(page.getByRole("status")).toContainText("Waypoint saved.");
       await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
       if (count === 1) {
+        for (const viewport of viewports.filter((viewport) => viewport.width >= 768)) {
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          await expectAlignedColumns(page);
+        }
         expect(await actionColors(page.getByRole("button", { name: "Save", exact: true }))).toEqual(primaryColors);
         expect(await actionColors(page.getByRole("button", { name: "Pass", exact: true }))).toEqual(secondaryColors);
         await stalePage.getByRole("button", { name: "Save", exact: true }).first().click();

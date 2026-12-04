@@ -90,6 +90,7 @@ test("isolated magic-link sign-in, Pilot ID, account isolation, and privacy sent
     await pageA.getByRole("button", { name: "Save Pilot ID" }).click();
     await expect(pageA.getByRole("status")).toHaveText("Pilot ID saved.");
     await pageA.reload();
+    await pageA.getByRole("button", { name: "Change", exact: true }).click();
     expect((await pageA.getByRole("textbox", { name: "Pilot ID" }).inputValue()) === pilotA).toBe(true);
     const storedA = await pool.query('select s.pilot_id from account_settings s join "user" u on u.id = s.user_id where u.email = $1', [emailA]);
     expect(storedA.rows.length === 1 && storedA.rows[0].pilot_id === pilotA).toBe(true);
@@ -133,8 +134,10 @@ test("isolated magic-link sign-in, Pilot ID, account isolation, and privacy sent
     await pageB.getByRole("button", { name: "Save Pilot ID" }).click();
     await expect(pageB.getByRole("status")).toHaveText("Pilot ID saved.");
     await pageB.reload();
+    await pageB.getByRole("button", { name: "Change", exact: true }).click();
     expect((await pageB.getByRole("textbox", { name: "Pilot ID" }).inputValue()) === pilotB).toBe(true);
     await pageA.reload();
+    await pageA.getByRole("button", { name: "Change", exact: true }).click();
     expect((await pageA.getByRole("textbox", { name: "Pilot ID" }).inputValue()) === pilotA).toBe(true);
     const storedB = await pool.query('select s.user_id, s.pilot_id from account_settings s join "user" u on u.id = s.user_id where u.email = $1', [emailB]);
     expect(storedB.rows.length === 1 && storedB.rows[0].pilot_id === pilotB).toBe(true);

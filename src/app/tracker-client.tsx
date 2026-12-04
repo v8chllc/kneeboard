@@ -134,7 +134,7 @@ export function TrackerClient({ trackerId, initial }: { trackerId: string; initi
       inclusion: { ...snapshot.procedureInclusion, [kind]: !snapshot.procedureInclusion[kind] } });
   }
 
-  return <main className="tracker-shell">
+  return <main className="app-shell tracker-shell">
     <header className="tracker-header">
       <Link href="/" className="tracker-home-link">← Home</Link>
       <p className="tracker-eyebrow">Kneeboard · INS tracker</p>
@@ -149,7 +149,7 @@ export function TrackerClient({ trackerId, initial }: { trackerId: string; initi
 
     <section className="tracker-controls" aria-label="Procedure inclusion">
       <h2>Procedure fixes</h2>
-      <p>SID and STAR fixes are included until you change them before the first Save.</p>
+      <p>Include procedures before the first Save.</p>
       <div className="tracker-control-buttons">
         {(["sid", "star"] as const).map((kind) => <button key={kind} type="button"
           disabled={controlsBusy || view.procedureControlsLocked} aria-pressed={snapshot.procedureInclusion[kind]}

@@ -12,7 +12,7 @@ export default async function TrackerPage({ params }: { params: Promise<{ id: st
   if (result.status === "signInRequired") redirect("/");
   if (result.status === "notFound") notFound();
   if (result.status === "unreadable") {
-    return <main className="tracker-shell"><h1>Tracker unavailable</h1><p>{result.message}</p>
+    return <main className="app-shell tracker-shell"><h1>Tracker unavailable</h1><p>{result.message}</p>
       <p>For home flight simulation only. Not approved for real-world navigation.</p></main>;
   }
   return null;

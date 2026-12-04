@@ -27,10 +27,15 @@ async function actionColors(control: Locator) {
 async function expectVisibleFocus(control: Locator) {
   const outline = await control.evaluate((element) => {
     const style = getComputedStyle(element);
-    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+    const color = style.outlineColor;
+    let parent = element.parentElement;
+    while (parent && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
+    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), color, background: parent ? getComputedStyle(parent).backgroundColor : "" };
   });
   expect(outline.style).not.toBe("none");
   expect(outline.width).toBeGreaterThan(0);
+  expect(outline.color).not.toBe("rgba(0, 0, 0, 0)");
+  expect(outline.color).not.toBe(outline.background);
 }
 
 async function expectAviationType(page: Page) {
@@ -106,13 +111,20 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
     await page.keyboard.press("Tab");
     await entry.focus();
     await expectVisibleFocus(entry);
-    const summary = entry.locator(".recent-load-summary");
-    const original = await summary.textContent();
-    const longSummary = `${"A".repeat(65)} · KLAX → KJFK`;
-    await summary.evaluate((element, text) => { element.textContent = text; }, longSummary);
-    await expect(entry).toHaveAccessibleName(new RegExp(longSummary));
+    const flight = entry.locator(".recent-load-flight");
+    const route = entry.locator(".recent-load-route");
+    const original = await flight.textContent();
+    const longFlight = "A".repeat(65);
+    await flight.evaluate((element, text) => { element.textContent = text; }, longFlight);
+    await expect(entry).toHaveAccessibleName(new RegExp(`${longFlight}.*KLAX → KJFK`));
     expect(await renderedLines(entry), "AC-7 long flight identifier").toBeLessThanOrEqual(2);
-    await summary.evaluate((element, text) => { element.textContent = text; }, original);
+    const routeVisible = await route.evaluate((element) => {
+      const routeBox = element.getBoundingClientRect();
+      const entryBox = element.closest("a")!.getBoundingClientRect();
+      return routeBox.left >= entryBox.left && routeBox.right <= entryBox.right;
+    });
+    expect(routeVisible).toBe(true);
+    await flight.evaluate((element, text) => { element.textContent = text; }, original);
   }
   if (viewport.width <= 768) expect.soft(await renderedLines(page.locator("h1")), "AC-9 home heading lines").toBeLessThanOrEqual(2);
   await expect(page.getByRole("textbox", { name: "Pilot ID" })).toHaveCount(0);
@@ -120,6 +132,11 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
   await expect(page.locator(".pilot-id-summary-text strong")).toHaveText(PILOT_ID);
   expect(await renderedLines(page.locator(".pilot-id-summary-text")), "AC-6 summary lines").toBe(1);
   const load = page.getByRole("button", { name: "Load latest OFP", exact: true });
+  await load.focus();
+  await expectVisibleFocus(load);
+  await load.evaluate((element) => { (element as HTMLElement).style.outlineColor = "transparent"; });
+  await expect(expectVisibleFocus(load)).rejects.toThrow();
+  await load.evaluate((element) => { (element as HTMLElement).style.removeProperty("outline-color"); });
   const primary = await actionColors(load);
   const matching: string[] = [];
   for (const button of await page.getByRole("button").all()) {
@@ -140,6 +157,26 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
   await expectVisibleFocus(pilotInput);
   await page.getByRole("button", { name: "Save Pilot ID" }).click();
   await expect(change).toBeFocused();
+  await change.click();
+  let releaseSave!: () => void;
+  const heldSave = new Promise<void>((resolve) => { releaseSave = resolve; });
+  let saveIntercepted!: () => void;
+  const intercepted = new Promise<void>((resolve) => { saveIntercepted = resolve; });
+  const holdAction = async (route: import("@playwright/test").Route) => {
+    if (route.request().method() === "POST") {
+      saveIntercepted();
+      await heldSave;
+    }
+    await route.continue();
+  };
+  await page.route("/", holdAction);
+  await page.getByRole("button", { name: "Save Pilot ID" }).click();
+  await intercepted;
+  await load.focus();
+  releaseSave();
+  await expect(change).toBeVisible();
+  await expect(load).toBeFocused();
+  await page.unroute("/", holdAction);
   await page.reload();
 }
 
@@ -331,6 +368,9 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
       await expectTrackerLayout(page, viewport);
       await expectAviationType(page);
       const save = page.getByRole("button", { name: "Save", exact: true });
+      await page.keyboard.press("Tab");
+      await save.focus();
+      await expectVisibleFocus(save);
       expect(await actionColors(save)).toEqual(primaryColors);
       for (const skip of await page.getByRole("button", { name: "Skip", exact: true }).all()) {
         expect(await actionColors(skip)).toEqual(secondaryColors);

@@ -47,10 +47,12 @@ export function SignInForm() {
 export function PilotIdForm({ pilotId }: { pilotId: string | null }) {
   const [editing, setEditing] = useState(false);
   const restoreChangeFocus = useRef(false);
+  const editorRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(async (previous: SavePilotIdState, formData: FormData) => {
     const result = await savePilotIdAction(previous, formData);
     if (result.status === "saved") {
-      restoreChangeFocus.current = true;
+      restoreChangeFocus.current = document.activeElement === document.body ||
+        !!editorRef.current?.contains(document.activeElement);
       setEditing(false);
     }
     return result;
@@ -72,7 +74,7 @@ export function PilotIdForm({ pilotId }: { pilotId: string | null }) {
           <button type="button" className="button-secondary" ref={focusChange} onClick={() => setEditing(true)}>Change</button>
         </div>
       ) : (
-        <form action={action} className="space-y-4">
+        <form ref={editorRef} action={action} className="space-y-4">
           <h2 className="text-xl font-semibold">{pilotId === null ? "Set up your SimBrief Pilot ID" : "SimBrief Pilot ID"}</h2>
           <p className="text-sm text-copy">Enter 1–16 digits. Saving does not contact SimBrief.</p>
           <label htmlFor="pilot-id" className="block text-sm font-medium text-soft">Pilot ID</label>

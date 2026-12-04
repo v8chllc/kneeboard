@@ -64,7 +64,9 @@ body {
 .home-warning { margin-top: 1.5rem; padding: 0.75rem 1rem; }
 .recent-loads { margin-top: 1rem; }
 .recent-load-entry { display: block; min-height: 2.75rem; padding: 0.65rem 0.75rem; border-radius: 0.35rem; }
-.recent-load-summary { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.recent-load-summary { display: flex; min-width: 0; white-space: nowrap; }
+.recent-load-flight { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.recent-load-route { flex: none; white-space: pre; }
 .recent-load-times { display: block; margin-top: 0.15rem; font-size: 0.75rem; line-height: 1.5; }
 
 .tracker-shell a { color: var(--color-link); }

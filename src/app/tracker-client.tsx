@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 
 import { previewPass, type TrackerCommand, type TrackerSnapshot } from "../domain";
@@ -20,8 +20,9 @@ const stateDisplay = {
   ineligible: { glyph: "·", label: "Not slot-eligible" },
 } as const;
 
-function TrackerRow({ row, busy, onSave, onPass, onSkip }: {
+function TrackerRow({ row, busy, onSave, onPass, onSkip, nextFixRef }: {
   row: TrackerRowView;
+  nextFixRef?: Ref<HTMLLIElement>;
   busy: boolean;
   onSave: (routeIndex: number) => void;
   onPass: (routeIndex: number, invoker: HTMLButtonElement) => void;
@@ -30,12 +31,16 @@ function TrackerRow({ row, busy, onSave, onPass, onSkip }: {
   const { glyph, label } = stateDisplay[row.state];
   const entryReady = row.state !== "skipped" && row.state !== "ineligible";
   return (
-    <li className="tracker-row" data-state={row.state} data-window={row.insideWindowRail || undefined}
+    <li ref={nextFixRef} className="tracker-row" data-state={row.state} data-window={row.insideWindowRail || undefined}
+      data-next={row.canSave || undefined} tabIndex={row.canSave ? -1 : undefined}
       data-rail-start={row.railStart || undefined} data-rail-end={row.railEnd || undefined}>
       {row.pageStart !== null && <div className="tracker-page-rule">Page {row.pageStart}</div>}
       <div className="tracker-row-main">
         <span className="tracker-state" aria-label={label}><span aria-hidden="true">{glyph}</span> {label}</span>
-        <strong className="tracker-ident">{row.point.ident}</strong>
+        <div className="tracker-row-heading">
+          <strong className="tracker-ident">{row.point.ident}</strong>
+          {row.canSave && <span className="tracker-next-label">Next</span>}
+        </div>
         {row.slot !== null && <span className={`tracker-slot ${row.badge === "outline" ? "tracker-slot-outline" : ""}`}
           aria-label={`INS slot ${row.slot}`}>{row.slot}</span>}
       </div>
@@ -92,6 +97,13 @@ export function TrackerClient({ trackerId, initial }: { trackerId: string; initi
   const cascadeInvoker = useRef<HTMLButtonElement | null>(null);
   const view = buildTrackerView(initial.navlog, snapshot);
   const controlsBusy = busy || notice?.stale === true;
+  const nextFix = view.rows.find((row) => row.canSave);
+  const nextFixRow = useRef<HTMLLIElement>(null);
+
+  function jumpToNextFix() {
+    nextFixRow.current?.scrollIntoView({ block: "center", inline: "nearest" });
+    nextFixRow.current?.focus({ preventScroll: true });
+  }
 
   async function send(command: TrackerCommand) {
     if (inFlight.current) return;
@@ -136,7 +148,10 @@ export function TrackerClient({ trackerId, initial }: { trackerId: string; initi
 
   return <main className="app-shell tracker-shell">
     <header className="tracker-header">
-      <Link href="/" className="tracker-home-link">← Home</Link>
+      <div className="tracker-navigation">
+        <Link href="/" className="tracker-home-link">← Home</Link>
+        {nextFix && <button className="button-secondary" type="button" disabled={controlsBusy} onClick={jumpToNextFix}>Jump to next fix</button>}
+      </div>
       <p className="tracker-eyebrow">Kneeboard · INS tracker</p>
       <h1>{initial.header.flightNumber}</h1>
       <p className="tracker-route">{initial.header.originIcaoCode} → {initial.header.destinationIcaoCode}</p>
@@ -170,6 +185,7 @@ export function TrackerClient({ trackerId, initial }: { trackerId: string; initi
       <p className="tracker-pass-advice">Passing a later saved fix also passes every earlier saved fix. Review the affected fixes before confirming a bypass.</p>
       {view.windowVisible && <p className="tracker-window-key">Left rail shows fixes currently written in the INS, including the rows between them.</p>}
       <ol>{view.rows.map((row) => <TrackerRow key={row.routeIndex} row={row} busy={controlsBusy}
+        nextFixRef={row.routeIndex === nextFix?.routeIndex ? nextFixRow : undefined}
         onSave={(index) => { void send({ type: "saveWaypoint", routeIndex: index, expectedVersion: snapshot.version }); }}
         onPass={pass}
         onSkip={(index) => { void send({ type: "skipWaypoint", routeIndex: index, expectedVersion: snapshot.version }); }} />)}</ol>

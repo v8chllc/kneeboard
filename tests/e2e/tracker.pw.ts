@@ -107,6 +107,47 @@ async function expectHomeLayout(page: Page, viewport: typeof viewports[number], 
   await page.reload();
 }
 
+async function expectNextFixNavigation(page: Page, pool: Pool, trackerId: string, email: string) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const next = page.locator('li.tracker-row[data-next="true"]');
+  const jump = page.getByRole("button", { name: "Jump to next fix", exact: true });
+  await expect(next).toHaveCount(1);
+  await expect(next.locator(".tracker-next-label")).toHaveText("Next");
+  await expect(next.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await expect(page.locator(".tracker-next-label")).toHaveCount(1);
+  await expect(jump).toBeVisible();
+  for (let count = 1; count <= 9; count += 1) {
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator('li.tracker-row[data-state="saved"]')).toHaveCount(count);
+    if (count === 4) {
+      // A new navigation reaches the persisted tracker at its natural top,
+      // without carrying the scroll position of the Save interaction.
+      await page.goto("/");
+      await page.goto(`/trackers/${trackerId}`);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await expect(next).toHaveCount(1);
+      await expect(next).not.toBeInViewport();
+      const version = (await trackerRow(pool, trackerId, email)).version;
+      await jump.click();
+      await expect(next).toBeInViewport();
+      await expect(next).toBeFocused();
+      const box = await next.boundingBox();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+      expect((await trackerRow(pool, trackerId, email)).version).toBe(version);
+    }
+  }
+  await page.locator('li.tracker-row[data-state="saved"]').first().getByRole("button", { name: "Pass", exact: true }).click();
+  await expect(page.locator('li.tracker-row[data-state="passed"]')).toHaveCount(1);
+  await expect(page.locator('li.tracker-row[data-state="saved"]')).toHaveCount(8);
+  await expect(page.locator('li.tracker-row[data-state="pending"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  await expect(next).toHaveCount(0);
+  await expect(page.locator(".tracker-next-label")).toHaveCount(0);
+  await expect(jump).toHaveCount(0);
+  console.log("JOURNEY next-fix label and focus navigation: pass");
+}
+
 async function expectUsableViewport(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   for (const control of await page.locator("a:visible, button:visible, input:visible").all()) {
@@ -309,6 +350,7 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
     await expect(secondPage).toHaveURL(/\/trackers\/[0-9a-f-]{36}$/, { timeout: 10_000 });
     const secondTrackerId = secondPage.url().split("/").at(-1)!;
     expect(secondTrackerId).not.toBe(trackerId);
+    await expectNextFixNavigation(secondPage, pool, secondTrackerId, email);
     await expect(recent.getByRole("link")).toHaveCount(1);
     const fetchesBeforeReopen = await stubCount(request, isolatedSettings().stubUrl);
     await page.reload();

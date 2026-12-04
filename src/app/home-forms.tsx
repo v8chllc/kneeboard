@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
+import { useActionState, useCallback, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { authClient } from "./auth-client";
 import { loadLatestOfpAction, savePilotIdAction, type SavePilotIdState } from "./home-actions";
@@ -46,24 +46,37 @@ export function SignInForm() {
 
 export function PilotIdForm({ pilotId }: { pilotId: string | null }) {
   const [editing, setEditing] = useState(false);
+  const restoreChangeFocus = useRef(false);
   const [state, action, pending] = useActionState(async (previous: SavePilotIdState, formData: FormData) => {
     const result = await savePilotIdAction(previous, formData);
-    if (result.status === "saved") setEditing(false);
+    if (result.status === "saved") {
+      restoreChangeFocus.current = true;
+      setEditing(false);
+    }
     return result;
   }, initialSaveState);
+  const focusEditor = useCallback((element: HTMLInputElement | null) => {
+    if (element && editing) element.focus();
+  }, [editing]);
+  const focusChange = useCallback((element: HTMLButtonElement | null) => {
+    if (element && restoreChangeFocus.current) {
+      element.focus();
+      restoreChangeFocus.current = false;
+    }
+  }, []);
   return (
     <section className="pilot-id-panel" aria-label="SimBrief Pilot ID">
       {pilotId !== null && !editing ? (
         <div className="pilot-id-summary">
           <p className="pilot-id-summary-text">Pilot ID <strong>{pilotId}</strong></p>
-          <button type="button" className="button-secondary" onClick={() => setEditing(true)}>Change</button>
+          <button type="button" className="button-secondary" ref={focusChange} onClick={() => setEditing(true)}>Change</button>
         </div>
       ) : (
         <form action={action} className="space-y-4">
           <h2 className="text-xl font-semibold">{pilotId === null ? "Set up your SimBrief Pilot ID" : "SimBrief Pilot ID"}</h2>
           <p className="text-sm text-copy">Enter 1–16 digits. Saving does not contact SimBrief.</p>
           <label htmlFor="pilot-id" className="block text-sm font-medium text-soft">Pilot ID</label>
-          <input id="pilot-id" name="pilotId" type="text" inputMode="numeric" pattern="[0-9]{1,16}"
+          <input ref={focusEditor} id="pilot-id" name="pilotId" type="text" inputMode="numeric" pattern="[0-9]{1,16}"
             minLength={1} maxLength={16} required defaultValue={pilotId ?? ""} autoComplete="off"
             aria-invalid={state.status === "error"} aria-describedby={state.status === "error" ? "pilot-id-error" : undefined}
             className="min-h-11 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-ink" />

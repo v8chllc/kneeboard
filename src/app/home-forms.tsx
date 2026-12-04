@@ -28,18 +28,18 @@ export function SignInForm() {
   }
 
   return (
-    <form action={submit} className="mt-10 w-full max-w-lg space-y-4 rounded-xl border border-zinc-700 bg-zinc-900 p-6">
+    <form action={submit} className="mt-10 w-full max-w-lg space-y-4 rounded-xl border border-line bg-panel p-6">
       <h2 className="text-xl font-semibold">Sign in with a magic link</h2>
-      <label htmlFor="sign-in-email" className="block text-sm font-medium text-zinc-200">Email address</label>
+      <label htmlFor="sign-in-email" className="block text-sm font-medium text-soft">Email address</label>
       <input id="sign-in-email" name="email" type="email" autoComplete="email" required
         aria-invalid={status === "error"} aria-describedby={status === "error" ? "sign-in-error" : undefined}
-        className="min-h-11 w-full rounded-md border border-zinc-500 bg-zinc-950 px-3 py-2 text-zinc-50" />
+        className="min-h-11 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-ink" />
       <button type="submit" disabled={status === "pending"}
-        className="min-h-11 rounded-md bg-amber-300 px-4 py-2 font-semibold text-zinc-950 disabled:opacity-50">
+        className="button-primary min-h-11 rounded-md px-4 py-2 font-semibold disabled:opacity-50">
         {status === "pending" ? "Sending…" : "Email me a sign-in link"}
       </button>
-      {status === "sent" && <p role="status" className="text-sm text-zinc-200">If your address is eligible, check your inbox for a sign-in link.</p>}
-      {status === "error" && <p id="sign-in-error" role="alert" className="text-sm text-rose-300">We could not send a link. Check the address and try again.</p>}
+      {status === "sent" && <p role="status" className="text-sm text-soft">If your address is eligible, check your inbox for a sign-in link.</p>}
+      {status === "error" && <p id="sign-in-error" role="alert" className="text-sm text-danger">We could not send a link. Check the address and try again.</p>}
     </form>
   );
 }
@@ -47,20 +47,20 @@ export function SignInForm() {
 export function PilotIdForm({ pilotId }: { pilotId: string | null }) {
   const [state, action, pending] = useActionState(savePilotIdAction, initialSaveState);
   return (
-    <form action={action} className="w-full space-y-4 rounded-xl border border-zinc-700 bg-zinc-900 p-6">
+    <form action={action} className="w-full space-y-4 rounded-xl border border-line bg-panel p-6">
       <h2 className="text-xl font-semibold">{pilotId === null ? "Set up your SimBrief Pilot ID" : "SimBrief Pilot ID"}</h2>
-      <p className="text-sm text-zinc-300">Enter 1–16 digits. Saving does not contact SimBrief.</p>
-      <label htmlFor="pilot-id" className="block text-sm font-medium text-zinc-200">Pilot ID</label>
+      <p className="text-sm text-copy">Enter 1–16 digits. Saving does not contact SimBrief.</p>
+      <label htmlFor="pilot-id" className="block text-sm font-medium text-soft">Pilot ID</label>
       <input id="pilot-id" name="pilotId" type="text" inputMode="numeric" pattern="[0-9]{1,16}"
         minLength={1} maxLength={16} required defaultValue={pilotId ?? ""} autoComplete="off"
         aria-invalid={state.status === "error"} aria-describedby={state.status === "error" ? "pilot-id-error" : undefined}
-        className="min-h-11 w-full rounded-md border border-zinc-500 bg-zinc-950 px-3 py-2 text-zinc-50" />
+        className="min-h-11 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-ink" />
       <button type="submit" disabled={pending}
-        className="min-h-11 rounded-md bg-amber-300 px-4 py-2 font-semibold text-zinc-950 disabled:opacity-50">
+        className="button-primary min-h-11 rounded-md px-4 py-2 font-semibold disabled:opacity-50">
         {pending ? "Saving…" : "Save Pilot ID"}
       </button>
       {state.status !== "idle" && <p id={state.status === "error" ? "pilot-id-error" : undefined} role={state.status === "error" ? "alert" : "status"}
-        className={state.status === "error" ? "text-sm text-rose-300" : "text-sm text-emerald-300"}>{state.message}</p>}
+        className={state.status === "error" ? "text-sm text-danger" : "text-sm text-success"}>{state.message}</p>}
     </form>
   );
 }
@@ -92,20 +92,20 @@ export function LoadOfpControlView({ ready, pending, result, onLoad, onRetry }: 
   onRetry: () => void;
 }) {
   return (
-    <section className="w-full space-y-4 rounded-xl border border-zinc-700 bg-zinc-900 p-6" aria-label="Load latest OFP">
+    <section className="w-full space-y-4 rounded-xl border border-line bg-panel p-6" aria-label="Load latest OFP">
       <h2 className="text-xl font-semibold">Load latest OFP</h2>
-      {!ready && <p className="text-sm text-zinc-300">Save your SimBrief Pilot ID to enable loading.</p>}
+      {!ready && <p className="text-sm text-copy">Save your SimBrief Pilot ID to enable loading.</p>}
       <button type="button" disabled={!ready || pending} onClick={onLoad}
-        className="min-h-11 rounded-md bg-amber-300 px-4 py-2 font-semibold text-zinc-950 disabled:opacity-50">
+        className="button-primary min-h-11 rounded-md px-4 py-2 font-semibold disabled:opacity-50">
         {pending ? "Loading…" : "Load latest OFP"}
       </button>
       {result !== null && (
         <div role={result.status === "failed" || result.status === "signInRequired" || result.status === "invalidAction" ? "alert" : "status"}
-          className="text-sm text-zinc-200">
+          className="text-sm text-soft">
           <p>{result.message}</p>
           {(result.status === "failed" || result.status === "inProgress" || result.status === "wait") && (
             <button type="button" disabled={pending} onClick={onRetry}
-              className="mt-3 min-h-11 rounded-md border border-zinc-500 px-3 py-2 font-medium disabled:opacity-50">Retry this load</button>
+              className="button-secondary mt-3 min-h-11 rounded-md border border-line-strong px-3 py-2 font-medium disabled:opacity-50">Retry this load</button>
           )}
         </div>
       )}
@@ -134,10 +134,10 @@ export function SignOutButton() {
   return (
     <div className="mt-8">
       <button type="button" onClick={signOut} disabled={status === "pending"}
-        className="min-h-11 rounded-md border border-zinc-500 px-4 py-2 text-sm font-medium hover:bg-zinc-800 disabled:opacity-50">
+        className="button-secondary min-h-11 rounded-md border border-line-strong px-4 py-2 text-sm font-medium hover:bg-surface disabled:opacity-50">
         {status === "pending" ? "Signing out…" : "Sign out"}
       </button>
-      {status === "error" && <p role="alert" className="mt-2 text-sm text-rose-300">Sign-out failed. Try again.</p>}
+      {status === "error" && <p role="alert" className="mt-2 text-sm text-danger">Sign-out failed. Try again.</p>}
     </div>
   );
 }

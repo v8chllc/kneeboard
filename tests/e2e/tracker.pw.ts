@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Locator } from "@playwright/test";
 import { Pool } from "pg";
 
 import { previewPass, type TrackerSnapshot } from "../../src/domain";
@@ -16,6 +16,22 @@ const viewports = [
   { label: "tablet", width: 768, height: 1024 },
   { label: "desktop", width: 1440, height: 900 },
 ] as const;
+
+async function actionColors(control: Locator) {
+  return control.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, border: style.borderColor, text: style.color };
+  });
+}
+
+async function expectAviationType(page: Page) {
+  expect(await page.locator("body").evaluate((element) => getComputedStyle(element).fontFamily)).not.toMatch(/Arial/i);
+  for (const selector of [".tracker-keypad", ".tracker-lido", ".tracker-distance", ".tracker-slot", ".tracker-times dd"]) {
+    const fonts = await page.locator(selector).evaluateAll((elements) => elements.map((element) => getComputedStyle(element).fontFamily));
+    expect(fonts.length, selector).toBeGreaterThan(0);
+    for (const font of fonts) expect(font, selector).toMatch(/monospace$/);
+  }
+}
 
 async function expectUsableViewport(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -103,11 +119,14 @@ async function signInAndLoad(context: BrowserContext, request: APIRequestContext
   await expect(page.getByRole("status")).toHaveText("Pilot ID saved.");
   await page.reload();
   await expect(page.getByRole("button", { name: "Load latest OFP", exact: true })).toBeEnabled();
+  const primaryColors = await actionColors(page.getByRole("button", { name: "Load latest OFP", exact: true }));
+  const secondaryColors = await actionColors(page.getByRole("button", { name: "Sign out", exact: true }));
+  expect(primaryColors).not.toEqual(secondaryColors);
   await page.getByRole("button", { name: "Load latest OFP", exact: true }).click();
   await expect(page).toHaveURL(/\/trackers\/[0-9a-f-]{36}$/, { timeout: 10_000 });
   await expect.poll(() => stubCount(request, stubUrl)).toBe(before + 1);
   const trackerId = page.url().split("/").at(-1)!;
-  return { page, trackerId };
+  return { page, trackerId, primaryColors, secondaryColors };
 }
 
 async function trackerRow(pool: Pool, trackerId: string, email: string) {
@@ -134,7 +153,7 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
   try {
     context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const loaded = await signInAndLoad(context, request, email, "a");
-    const { page, trackerId } = loaded;
+    const { page, trackerId, primaryColors, secondaryColors } = loaded;
     const row = await trackerRow(pool, trackerId, email);
     expect(row.version).toBe(1);
     await expect(page.getByRole("heading", { name: row.flight_number })).toBeVisible();
@@ -158,6 +177,18 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await expectUsableViewport(page, viewport.width);
+      await expectAviationType(page);
+      const save = page.getByRole("button", { name: "Save", exact: true });
+      expect(await actionColors(save)).toEqual(primaryColors);
+      for (const skip of await page.getByRole("button", { name: "Skip", exact: true }).all()) {
+        expect(await actionColors(skip)).toEqual(secondaryColors);
+      }
+      const saveRow = page.locator("li.tracker-row").filter({ has: save });
+      let primaryCount = 0;
+      for (const button of await saveRow.getByRole("button").all()) {
+        if (JSON.stringify(await actionColors(button)) === JSON.stringify(primaryColors)) primaryCount += 1;
+      }
+      expect(primaryCount).toBe(1);
       await expect(page.locator("li.tracker-row")).toHaveCount(43);
       await expect(page.locator(".tracker-page-rule")).toHaveCount(5);
       await expectTextContrast(page, [
@@ -171,7 +202,7 @@ test("valid fixture Load creates an owned tracker at three viewports", async ({ 
       await expect(page.getByRole("region", { name: "Recent OFP loads" })).toBeVisible();
       await expectTextContrast(page, [
         { text: "main h1", surface: "body" },
-        { text: "button.bg-amber-300", surface: "button.bg-amber-300" },
+        { text: "button.button-primary", surface: "button.button-primary" },
         { text: "section[aria-label='Recent OFP loads'] h2", surface: "section[aria-label='Recent OFP loads']" },
       ]);
       await testInfo.attach(`home-${viewport.label}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
@@ -257,7 +288,7 @@ test("Save, single Pass, confirmed cascade and Skip persist after reload", async
   try {
     context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const loaded = await signInAndLoad(context, request, email, "b");
-    const { page, trackerId } = loaded;
+    const { page, trackerId, primaryColors, secondaryColors } = loaded;
     const sid = page.getByRole("button", { name: "SID included" });
     await page.getByRole("button", { name: "STAR included" }).click();
     await expect(page.getByRole("button", { name: "STAR excluded" })).toBeVisible();
@@ -305,6 +336,8 @@ test("Save, single Pass, confirmed cascade and Skip persist after reload", async
       await expect(page.getByRole("status")).toContainText("Waypoint saved.");
       await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
       if (count === 1) {
+        expect(await actionColors(page.getByRole("button", { name: "Save", exact: true }))).toEqual(primaryColors);
+        expect(await actionColors(page.getByRole("button", { name: "Pass", exact: true }))).toEqual(secondaryColors);
         await stalePage.getByRole("button", { name: "Save", exact: true }).first().click();
         await expect(stalePage.locator(".tracker-notice")).toContainText("Tracker changed. Reload and try again.");
         await expect(stalePage.locator('li.tracker-row[data-state="saved"]')).toHaveCount(0);
